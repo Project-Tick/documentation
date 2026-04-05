@@ -1,5 +1,0 @@
-the first target to make mnv is: reconfig
-srcdir = .
-MNVNAME = mnv
-EXNAME = ex
-VIEWNAME = view
