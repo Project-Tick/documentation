@@ -2,7 +2,7 @@
 
 > Complete reference for every function pointer in the `MMCOContext` struct.
 
-The MeshMC Plugin API is organized into **16 sections**, each covering a
+The MeshMC Plugin API is organized into **20 sections**, each covering a
 distinct area of launcher functionality. Every API function is accessed
 through the `MMCOContext*` pointer passed to `mmco_init()`.
 
@@ -41,12 +41,17 @@ Each section page documents:
 | S14 | [Utility](s14-utility/) | `s14-utility/` | `get_app_version()`, `get_app_dir()`, `get_data_dir()`, `get_timestamp()` |
 | S15 | [Launch Modifiers](s15-launch-modifiers/) | `s15-launch-modifiers/` | `launch_set_env()`, `launch_prepend_wrapper()` |
 | S16 | [Application Settings](s16-app-settings/) | `s16-app-settings/` | `app_setting_get()` |
+| S17 | [News API](s17-news/) | `s17-news/` | `news_get_entry_count()`, `news_get_entry_{title,link,content,author,date,feed_index}()`, `news_add_feed_url()`, `news_get_feed_count()`, `news_get_feed_url()`, `news_reload()` (+ `MMCO_HOOK_NEWS_UPDATED`) |
+| S18 | [Plugin Icon Set](s18-plugin-icons/) | `s18-plugin-icons/` | `ui_plugin_icon()` — resolves a logical icon name to a Qt resource path from the module's bundled `.qrc` |
+| S19 | [System Tray](s19-system-tray/) | `s19-system-tray/` | `tray_create()`, `tray_destroy()`, `tray_is_available()`, `tray_set_icon()`, `tray_set_tooltip()`, `tray_set_visible()`, `tray_show_message()`, `tray_set_menu()`, `tray_set_activation_cb()`, `tray_menu_create()`, `tray_menu_destroy()`, `tray_menu_clear()`, `tray_menu_add_separator()`, `tray_menu_add_action()`, `tray_menu_add_submenu()`, `tray_menu_action_set_enabled()`, `tray_menu_action_set_text()` |
+| S20 | [Main Window](s20-main-window/) | `s20-main-window/` | `main_window_install_close_filter()`, `main_window_show()`, `main_window_hide()`, `main_window_is_visible()` |
 
 ## Related Documentation
 
 - [MMCO Module Format](../mmco-format.md) — Binary format, loading, validation
 - [Hooks Reference](../hooks-reference/) — All hook IDs and payload structures
 - [SDK Setup Guide](../sdk-guide/) — Build system setup for in-tree and out-of-tree plugins
+- [Security & Trust](../security/) — Signing, licensing, dependencies, disabling, icon sets
 - [Tutorials](../tutorials/) — Hello World, BackupSystem case study
 
 ## Conventions

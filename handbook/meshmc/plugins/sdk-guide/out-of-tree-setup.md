@@ -27,9 +27,10 @@ plugins.
 11. [Using the Page Builder API instead of .ui files](#11-using-the-page-builder-api-instead-of-ui-files)
 12. [Cross-platform builds](#12-cross-platform-builds)
 13. [CI/CD integration](#13-cicd-integration)
-14. [The MMCO Module Exception license](#14-the-mmco-module-exception-license)
-15. [Differences from in-tree development](#15-differences-from-in-tree-development)
-16. [Troubleshooting](#16-troubleshooting)
+14. [Signing your `.mmco` release](#14-signing-your-mmco-release)
+15. [The MMCO Module Exception license](#15-the-mmco-module-exception-license)
+16. [Differences from in-tree development](#16-differences-from-in-tree-development)
+17. [Troubleshooting](#17-troubleshooting)
 
 ---
 
@@ -776,7 +777,77 @@ jobs:
 
 ---
 
-## 14. The MMCO Module Exception License
+## 14. Signing Your `.mmco` Release
+
+The MeshMC launcher requires a trusted GPG signature on every `.mmco`
+file whose declared SPDX license is **not** on the
+[OSS allow-list](../security/licensing.md#the-oss-allow-list). If your
+plugin is open source, signing is optional but recommended; if it's
+proprietary or under a custom EULA, signing is mandatory or end users
+will see *"Signature required — module is not under an OSS license"* in
+the plugins dialog and the plugin will refuse to load.
+
+### Sign at build time
+
+The same `MMCOSign.cmake` helper used in-tree works out-of-tree. Drop
+the file into your `cmake/` directory (it is self-contained and depends
+only on Python 3 + `gpg`), then:
+
+```cmake
+# CMakeLists.txt
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+include(MMCOSign)
+
+add_library(MyPlugin MODULE src/MyPlugin.cpp)
+set_target_properties(MyPlugin PROPERTIES PREFIX "" SUFFIX ".mmco")
+target_link_libraries(MyPlugin PRIVATE MeshMC::SDK Qt6::Core)
+
+mmco_sign_plugin(MyPlugin
+    KEY "$ENV{MESHMC_SIGNING_KEY}"
+)
+```
+
+You'll also need to copy `scripts/mmco_sign.py` into your release
+tooling — the helper invokes it as a POST_BUILD command. Both files are
+licensed under the MMCO Module Exception so vendoring them into a
+proprietary repository is fine.
+
+### Distribute your public key
+
+Users need your public key in their MeshMC keyring to verify the
+signature. Common patterns:
+
+- **Self-hosted**: publish `https://example.org/keys/myplugin.asc` and
+  ask users to import it with
+  `gpg --homedir ~/.config/MeshMC/keyring --import <url>`.
+- **Bundled**: include the `.asc` file alongside the `.mmco` download.
+  Users import it once, then can verify all your future releases.
+- **Keyserver**: upload to `keys.openpgp.org` and tell users to fetch by
+  fingerprint.
+
+The keyring path is controlled by the `plugin.signing.keyring_path`
+application setting — see
+[security/signing.md](../security/signing.md#trusted-keyring-configuration).
+
+### Verify locally before publishing
+
+```bash
+# Strip and re-sign cleanly
+scripts/mmco_sign.py --key "$KEY" build/MyPlugin.mmco
+
+# Verify against the same keyring your users will use
+gpg --homedir ~/.config/MeshMC/keyring --verify \
+    <(tail -c $((SIG_SIZE+12)) build/MyPlugin.mmco | head -c $SIG_SIZE) \
+    <(head -c $PAYLOAD build/MyPlugin.mmco)
+```
+
+The trailer carving snippet in
+[security/signing.md](../security/signing.md#inspecting-a-trailer-manually)
+walks through the byte-offset math.
+
+---
+
+## 15. The MMCO Module Exception License
 
 The MeshMC Plugin SDK headers are licensed under:
 
@@ -818,7 +889,7 @@ permission granted *to* you by the SDK headers.
 
 ---
 
-## 15. Differences from In-Tree Development
+## 16. Differences from In-Tree Development
 
 | Aspect | In-tree | Out-of-tree |
 |--------|---------|-------------|
@@ -859,7 +930,7 @@ directly — but the SDK API covers the vast majority of use cases.
 
 ---
 
-## 16. Troubleshooting
+## 17. Troubleshooting
 
 ### "Could not find a package configuration file provided by MeshMC_SDK"
 

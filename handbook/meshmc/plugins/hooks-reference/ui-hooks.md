@@ -19,7 +19,7 @@ All UI hooks are dispatched on the **main (GUI) thread** and are
 |---|---|
 | **Constant** | `MMCO_HOOK_UI_MAIN_READY` |
 | **Hex value** | `0x0600` |
-| **Payload** | `nullptr` |
+| **Payload** | `MMCOUiMainReadyPayload*` (ABI 2+); `nullptr` on ABI 1 |
 | **Cancellable** | No |
 | **Thread** | Main (GUI) thread |
 | **Fires** | Exactly once, when the main window is fully visible |
@@ -34,7 +34,13 @@ menus, views, and plugin-registered instance actions have been set up.
 ```cpp
 // ... toolbar and plugin instance actions set up ...
 
-APPLICATION->pluginManager()->dispatchHook(MMCO_HOOK_UI_MAIN_READY);
+MMCOUiMainReadyPayload mainReady{};
+mainReady.main_window       = static_cast<void*>(this);
+mainReady.news_toolbar      = static_cast<void*>(ui->newsToolBar.operator->());
+mainReady.more_news_action  = static_cast<void*>(ui->actionMoreNews.operator->());
+mainReady.news_label_button = static_cast<void*>(newsLabel);
+APPLICATION->pluginManager()->dispatchHook(MMCO_HOOK_UI_MAIN_READY,
+                                           &mainReady);
 ```
 
 At the point this hook fires:
@@ -49,7 +55,26 @@ At the point this hook fires:
 
 ### Payload
 
-`nullptr`.  Do not dereference the `payload` parameter.
+As of MMCO ABI version 2, this hook receives an `MMCOUiMainReadyPayload*`
+carrying direct opaque handles to the main window's long-lived widgets so
+plugins do not need to walk `qApp->allWidgets()` to find them:
+
+```cpp
+struct MMCOUiMainReadyPayload {
+    void* main_window;        /* QMainWindow* (MainWindow*) */
+    void* news_toolbar;       /* QToolBar*                  */
+    void* more_news_action;   /* QAction*                   */
+    void* news_label_button;  /* QToolButton*               */
+};
+```
+
+Plugins **must not** delete or take ownership of any of these widgets —
+they belong to MeshMC and live for the lifetime of the main window. Cast
+them through `qobject_cast<>()` if you need the concrete type.
+
+On older hosts (ABI 1) the payload is `nullptr`; plugins that want to
+stay compatible should fall back to scanning `qApp->allWidgets()` in that
+case, as the NewsViewer plugin does.
 
 ### Return value
 

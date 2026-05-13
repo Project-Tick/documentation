@@ -47,6 +47,11 @@ With the MMCO API, plugins can:
 | Build full GUI pages with layouts, buttons, labels, trees | Section 13 — UI Page Builder |
 | Register toolbar actions on the main window | Section 12 — UI Dialogs (extended) |
 | Query app version, name, and current timestamp | Section 14 — Utility |
+| Resolve bundled plugin icons to Qt resource paths | Section 18 — Plugin Icon Set |
+| Redirect, sign, or cancel outbound auth HTTP requests | `MMCO_HOOK_AUTH_REQUEST` (see [Authentication hooks](hooks-reference/auth-hooks.md)) |
+| Inject a custom auth provider's session into the JVM launch | `MMCO_HOOK_SESSION_FILL` (see [Authentication hooks](hooks-reference/auth-hooks.md)) |
+| Declare dependencies on other plugins | `MMCOModuleInfo::dependencies` |
+| Ship signed modules for trust verification | `MMCOFormat.h` trailer + `scripts/mmco_sign.py` |
 
 ---
 
@@ -153,13 +158,22 @@ extern "C" void mmco_unload(void);
 ```cpp
 struct MMCOModuleInfo {
     uint32_t    magic;          // Must be 0x4D4D434F ("MMCO")
-    uint32_t    abi_version;    // Must be MMCO_ABI_VERSION (currently 1)
+    uint32_t    abi_version;    // Must be MMCO_ABI_VERSION (currently 2 in MeshMC 8.x)
     const char* name;           // Human-readable name
     const char* version;        // Semantic version string
     const char* author;         // Author or organization
     const char* description;    // Short description
-    const char* license;        // SPDX license identifier
+    const char* license;        // SPDX license identifier (drives signing policy)
     uint32_t    flags;          // Reserved, set to 0
+    const char* code_link;      // Optional: source code URL
+
+    // Optional fields — set to nullptr / 0 if unused. The trust
+    // pipeline (signing.md), the dependency resolver (dependencies.md),
+    // and the icon-set API (icon-sets.md) consume these.
+    const char*           icon_set_resource;
+    const MMCODependency* dependencies;
+    uint32_t              dependency_count;
+    const char*           signing_key_id;
 };
 ```
 
@@ -223,7 +237,7 @@ Duplicate modules (same `moduleId()`) are skipped — first found wins.
 
 ## API Sections at a Glance
 
-The `MMCOContext` struct is organized into 14 sections:
+The `MMCOContext` struct is organized into 20 sections:
 
 | # | Section | Functions | Description |
 |---|---|---|---|
@@ -241,8 +255,14 @@ The `MMCOContext` struct is organized into 14 sections:
 | 12 | UI Dialogs | 8 | Message boxes, file dialogs, input dialogs, toolbar actions |
 | 13 | UI Page Builder | 17 | Pages, layouts, buttons, labels, tree widgets |
 | 14 | Utility | 3 | App version, app name, timestamp |
+| 15 | Launch Modifiers | 2 | `launch_set_env`, `launch_prepend_wrapper` (PRE_LAUNCH only) |
+| 16 | Application Settings | 1 | `app_setting_get` (read-only global settings) |
+| 17 | News API | 11 | News feed enumeration, content access, feed registration |
+| 18 | Plugin Icon Set | 1 | `ui_plugin_icon` — resolve bundled icon names |
+| 19 | System Tray | 16 | Tray icon, context menu, notifications, activation callbacks |
+| 20 | Main Window | 4 | Show / hide / probe visibility / install close-event filter |
 
-**Total: 118 API functions**
+**Total: ~150 API functions**
 
 ---
 
@@ -304,6 +324,12 @@ Each API layer and section has its own detailed documentation page:
 |---|---|
 | [Module Format & Lifecycle](module-lifecycle.md) | Binary format, search paths, discovery, init/shutdown, error handling |
 | [SDK Header Reference](sdk-reference.md) | `mmco_sdk.h` — includes, macros, convenience helpers |
+| [Security & Trust](security/README.md) | Signing, licensing, dependencies, disabling, icon sets |
+| [— Plugin Signing](security/signing.md) | GPG trailer format, signing workflow, keyring config |
+| [— Licensing Policy](security/licensing.md) | OSS allow-list, when a signature is mandatory |
+| [— Dependency Tree](security/dependencies.md) | `MMCODependency`, version comparison, load order |
+| [— Disabling Plugins](security/disabling.md) | `plugins.disabled` setting, runtime semantics |
+| [— Icon Sets](security/icon-sets.md) | Bundling icons in a `.mmco` via Qt resources |
 | [Section 1 — Logging](api-logging.md) | `log_info`, `log_warn`, `log_error`, `log_debug` |
 | [Section 2 — Hooks](api-hooks.md) | Hook registration, hook IDs, payload structs, callback chains |
 | [Section 3 — Settings](api-settings.md) | Namespaced key-value settings |
@@ -318,8 +344,17 @@ Each API layer and section has its own detailed documentation page:
 | [Section 12 — UI Dialogs](api-ui-dialogs.md) | Message boxes, file dialogs, input dialogs, toolbar actions |
 | [Section 13 — UI Page Builder](api-ui-page-builder.md) | Pages, layouts, buttons, labels, tree widgets |
 | [Section 14 — Utility](api-utility.md) | App info and timestamps |
+| [Section 15 — Launch Modifiers](api-reference/s15-launch-modifiers/) | `launch_set_env`, `launch_prepend_wrapper` (PRE_LAUNCH only) |
+| [Section 16 — Application Settings](api-reference/s16-app-settings/) | `app_setting_get` — read global launcher settings |
+| [Section 17 — News API](api-reference/s17-news/) | Read news entries across the default feed and plugin-registered RSS URLs; trigger reloads and observe `MMCO_HOOK_NEWS_UPDATED` |
+| [Section 18 — Plugin Icon Set](api-reference/s18-plugin-icons/) | `ui_plugin_icon` — resolve a logical name into a `:/plugins/<set>/<file>` Qt resource path |
+| [Section 19 — System Tray](api-reference/s19-system-tray/) | Tray icon, context menu, native notifications, click callbacks |
+| [Section 20 — Main Window](api-reference/s20-main-window/) | Show / hide / probe / install close-event filter |
+| [Hooks Reference — Authentication](hooks-reference/auth-hooks.md) | `MMCO_HOOK_AUTH_REQUEST` (rewrite / cancel auth HTTP) and `MMCO_HOOK_SESSION_FILL` (overwrite the JVM `AuthSession`) — the seam for third-party auth providers |
 | [Case Study: BackupSystem](case-study-backup-system.md) | Complete walkthrough of an in-tree plugin |
+| [Case Study: SystemTray](tutorials/system-tray-walkthrough.md) | Tray icon + hide-to-tray walkthrough using S19 / S20 |
+| [Case Study: SkinManager](tutorials/skin-manager-walkthrough.md) | Real-time 3D skin preview + skin/cape upload built on `MMCO_HOOK_UI_GLOBAL_SETTINGS_PAGES` and the page-builder API |
 
 ---
 
-*This documentation corresponds to MMCO ABI version 1, as shipped with MeshMC v202604151700.*
+*This documentation corresponds to MMCO ABI version 2, as shipped with MeshMC 8.x. Plugins built against ABI version 1 (MeshMC 7.x) must be rebuilt against the new SDK.*

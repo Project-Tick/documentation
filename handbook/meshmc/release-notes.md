@@ -1,5 +1,105 @@
 # Release Notes
 
+## 8.0.0 — Mod System Overhaul & Plugin Fast Path
+
+### Mod installation
+
+- **Persistent install index.** Every managed file in a mod-like folder
+  now has a JSON sidecar under `.index/`, pinning it to its remote
+  origin (platform, project ID, version ID, SHA-1, dependency flag,
+  install timestamp). Implemented by the new `ModMetadataIndex` class.
+- **Conflict / duplicate analysis on install.** The new
+  `ModInstallConflictAnalyzer` classifies every planned download
+  against the index and either drops it (already installed), turns it
+  into an in-place replacement (same project, newer version), or flags
+  cross-platform / cross-source clashes.
+- **Smarter dependency resolution.** `DependencyResolver` now accepts
+  the install index via `setInstalledIndex()` and pre-marks every
+  project already on disk as resolved, so transitively required
+  libraries are no longer re-fetched on every install.
+- **Mod updates.** New `ModUpdateCheckTask` walks the index, queries
+  each project's latest compatible version on Modrinth / CurseForge,
+  and produces ready-to-go `DownloadItem`s with `replaceExisting=true`.
+  Surfaced in the UI as the **Update** action on the mods page, backed
+  by the new `ModUpdateDialog`.
+
+### Plugin ABI 2
+
+- **`MMCO_HOOK_UI_MAIN_READY` carries a payload.** The new
+  `MMCOUiMainReadyPayload` struct exposes opaque handles to the main
+  window, the news toolbar, the "More News..." action, and the news
+  label button. Plugins no longer need to walk `qApp->allWidgets()` to
+  find these widgets. NewsViewer was rewritten to use the fast path
+  (with a fallback scan for forward-compatibility).
+- **`ModPlatform::DownloadItem` grew provenance fields.**
+  `platform` / `projectId` / `versionId` / `slug`, plus `replaceExisting`
+  and `replacesFileName`. Used by the downloader to write sidecars and
+  to atomically replace superseded files.
+- **`MMCO_ABI_VERSION` bumped from 1 to 2.** Plugins built against ABI
+  1 are rejected by `PluginLoader` and must be rebuilt against the new
+  SDK header.
+
+### File layout
+
+```
+<instance>/.minecraft/mods/
+├── sodium-fabric-0.6.4.jar
+├── lithium-fabric-0.12.3.jar
+└── .index/
+    ├── sodium-fabric-0.6.4.jar.json
+    └── lithium-fabric-0.12.3.jar.json
+```
+
+The `.index/` directory is filtered out of the mod listing
+(`ModFolderLoadTask`) and pruned automatically: sidecars whose target
+file disappeared are dropped on the next index load.
+
+### Mod folder refresh hooks
+
+The mods page now eagerly refreshes the on-disk view in two extra
+situations: when the page is re-opened (so a tab switch picks up changes
+made while it was not visible) and on every `runningStateChanged()`
+edge transition (so a freshly-stopped instance immediately reflects any
+mods the user edited from inside the game). The `QFileSystemWatcher`
+remains the primary signal; these belt-and-braces refreshes only run
+`ModFolderModel::update()` once and are safe to call repeatedly.
+
+### Updater rewrite - product feed only
+
+The updater no longer talks to GitHub. The two-source dual check now
+uses, in order of authority:
+
+1. **`https://projecttick.org/product/meshmc/feed.xml`** — the product
+   RSS feed in the `https://projecttick.org/ns/product-feed` namespace.
+   This is the authoritative source. Asset selection is now driven by
+   the structured `platform` / `arch` / `portable` / `kind` attributes
+   on each `<projt:asset>`; the legacy substring match against
+   `BUILD_ARTIFACT` is kept as a fallback when those attributes are
+   missing.
+2. **`https://ftp.projecttick.org/Project-Tick/latest.json`** — the
+   polyrepo mirror's `products.meshmc.stable.version`. Used as a
+   sanity check only; if it disagrees with the feed the discrepancy is
+   logged and the feed wins.
+
+`components.json`, the GitHub Releases API call, and the
+`UPDATER_GITHUB_API_URL` build option are gone. New build options:
+
+- `MeshMC_UPDATER_LATEST_JSON_URL` — mirror URL (empty disables the
+  sanity check entirely).
+- `MeshMC_BUILD_PLATFORM_ID`, `MeshMC_BUILD_ARCH`,
+  `MeshMC_BUILD_PORTABLE`, `MeshMC_BUILD_KIND` — structured build
+  identity for feed asset selection. `MeshMC_BUILD_ARTIFACT` remains as
+  a substring-match fallback.
+
+`UpdateAvailableStatus` gained two fields the new feed exposes:
+`sha256` and `fileSize`, ready to be used by `UpdateController` for
+checksum-verified downloads.
+
+The legacy GoUpdate-era code (`updater/GoUpdate.{h,cpp}`,
+`updater/DownloadTask.{h,cpp}`, the `DownloadTask` unit test and its
+`testdata/` directory) is removed; only the standalone
+`meshmc-updater` binary and the new `UpdateChecker` remain.
+
 ## Versioning Scheme
 
 MeshMC follows a three-component version scheme:

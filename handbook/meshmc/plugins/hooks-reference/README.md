@@ -25,6 +25,7 @@ system.  It documents:
 | [Application hooks](app-hooks.md) | `MMCO_HOOK_APP_INITIALIZED` (`0x0100`), `MMCO_HOOK_APP_SHUTDOWN` (`0x0101`), `MMCO_HOOK_SETTINGS_CHANGED` (`0x0300`) |
 | [Instance hooks](instance-hooks.md) | `MMCO_HOOK_INSTANCE_PRE_LAUNCH` (`0x0200`), `MMCO_HOOK_INSTANCE_POST_LAUNCH` (`0x0201`), `MMCO_HOOK_INSTANCE_CREATED` (`0x0202`), `MMCO_HOOK_INSTANCE_REMOVED` (`0x0203`) |
 | [UI hooks](ui-hooks.md) | `MMCO_HOOK_UI_MAIN_READY` (`0x0600`), `MMCO_HOOK_UI_INSTANCE_PAGES` (`0x0602`), `MMCO_HOOK_UI_CONTEXT_MENU` (`0x0601`) |
+| [Authentication hooks](auth-hooks.md) | `MMCO_HOOK_AUTH_REQUEST` (`0x0800`), `MMCO_HOOK_SESSION_FILL` (`0x0801`) |
 
 > Content and network hooks (`0x04xx`, `0x05xx`) are documented in the
 > [API Reference § Content](../api-reference/s05-content/) and
@@ -352,8 +353,8 @@ For quick reference.  Click through to sub-pages for full details.
 |---|---|---|---|---|---|
 | `MMCO_HOOK_APP_INITIALIZED` | `0x0100` | App | `nullptr` | No | [app-hooks.md](app-hooks.md) |
 | `MMCO_HOOK_APP_SHUTDOWN` | `0x0101` | App | `nullptr` | No | [app-hooks.md](app-hooks.md) |
-| `MMCO_HOOK_INSTANCE_PRE_LAUNCH` | `0x0200` | Instance | `MMCOInstanceInfo*` | **Yes** | [instance-hooks.md](instance-hooks.md) |
-| `MMCO_HOOK_INSTANCE_POST_LAUNCH` | `0x0201` | Instance | `MMCOInstanceInfo*` | No | [instance-hooks.md](instance-hooks.md) |
+| `MMCO_HOOK_INSTANCE_PRE_LAUNCH` | `0x0200` | Instance | `MMCOInstanceInfo*` | **Yes** | [instance-hooks.md](instance-hooks.md) — fires before the JVM spawns (game starting) |
+| `MMCO_HOOK_INSTANCE_POST_LAUNCH` | `0x0201` | Instance | `MMCOInstanceInfo*` | No | [instance-hooks.md](instance-hooks.md) — ⚠️ fires when the game has **exited**, not when it starts |
 | `MMCO_HOOK_INSTANCE_CREATED` | `0x0202` | Instance | `MMCOInstanceInfo*` | No | [instance-hooks.md](instance-hooks.md) |
 | `MMCO_HOOK_INSTANCE_REMOVED` | `0x0203` | Instance | `MMCOInstanceInfo*` | No | [instance-hooks.md](instance-hooks.md) |
 | `MMCO_HOOK_SETTINGS_CHANGED` | `0x0300` | App | `MMCOSettingChange*` | No | [app-hooks.md](app-hooks.md) |
@@ -361,7 +362,7 @@ For quick reference.  Click through to sub-pages for full details.
 | `MMCO_HOOK_CONTENT_POST_DOWNLOAD` | `0x0401` | Content | `MMCOContentEvent*` | No | — |
 | `MMCO_HOOK_NETWORK_PRE_REQUEST` | `0x0500` | Network | `MMCONetworkEvent*` | **Yes** | — |
 | `MMCO_HOOK_NETWORK_POST_REQUEST` | `0x0501` | Network | `MMCONetworkEvent*` | No | — |
-| `MMCO_HOOK_UI_MAIN_READY` | `0x0600` | UI | `nullptr` | No | [ui-hooks.md](ui-hooks.md) |
+| `MMCO_HOOK_UI_MAIN_READY` | `0x0600` | UI | `MMCOUiMainReadyPayload*` (ABI 2+) | No | [ui-hooks.md](ui-hooks.md) |
 | `MMCO_HOOK_UI_CONTEXT_MENU` | `0x0601` | UI | `MMCOMenuEvent*` | No | [ui-hooks.md](ui-hooks.md) |
 | `MMCO_HOOK_UI_INSTANCE_PAGES` | `0x0602` | UI | `MMCOInstancePagesEvent*` | No | [ui-hooks.md](ui-hooks.md) |
 

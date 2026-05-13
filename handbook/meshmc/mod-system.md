@@ -2,7 +2,70 @@
 
 ## Overview
 
-MeshMC provides comprehensive mod management through a combination of local folder models and mod platform integrations. The mod system handles installation, discovery, metadata extraction, enabling/disabling, and browsing of mods from CurseForge, Modrinth, ATLauncher, FTB, and Technic.
+MeshMC provides comprehensive mod management through a combination of local folder models and mod platform integrations. The mod system handles installation, discovery, metadata extraction, enabling/disabling, **update detection**, **install-conflict analysis**, and browsing of mods from CurseForge, Modrinth, ATLauncher, FTB, and Technic.
+
+Starting with MeshMC 8.x, every managed file in a mod-like folder is paired with a persistent JSON sidecar that records *how* it was installed. This makes it possible to:
+
+- Skip dependencies that are already on disk (avoids re-downloading the same library when installing related mods).
+- Detect when a newer compatible version is available for any tracked mod (the **Update** flow on the mods page).
+- Replace an existing install in place (atomic version bump, old file + sidecar are removed before the new file is written).
+- Reason about cross-platform duplicates (e.g. the user has the Modrinth build and is now adding the CurseForge build).
+
+## Persistent Install Index (`ModMetadataIndex`)
+
+Every `ModFolderModel` owns a `ModMetadataIndex` rooted at `<folder>/.index/`. For every managed file `<folder>/<filename>` there is a sibling sidecar `<folder>/.index/<filename>.json` with the following schema:
+
+```json
+{
+  "schema": 1,
+  "fileName": "sodium-fabric-0.6.4.jar",
+  "platform": "modrinth",
+  "projectId": "AANobbMI",
+  "versionId": "FSdF12kZ",
+  "name": "Sodium",
+  "slug": "sodium",
+  "downloadUrl": "https://cdn.modrinth.com/.../sodium-fabric-0.6.4.jar",
+  "sha1": "a1b2c3...",
+  "fileSize": 824192,
+  "isDependency": false,
+  "installedAt": "2026-05-11T08:00:00Z"
+}
+```
+
+The index is:
+
+- **Loaded eagerly** at `ModFolderModel` construction. Stale entries whose target file is gone are pruned automatically.
+- **Updated** on every install / replace / delete / toggle. Toggling a mod's `.disabled` suffix does not rewrite the sidecar — its canonical name strips the suffix.
+- **Thread-safe**: all mutations go through an internal `QMutex`, so install tasks and the model thread can hit it concurrently.
+- **Indexed in three ways**: by file name, by `(platform, projectId)`, by normalized name, and by SHA-1.
+
+The `.index/` directory is filtered out of the mod list at the loader level (`ModFolderLoadTask`).
+
+## Install Conflict Analyzer (`ModInstallConflictAnalyzer`)
+
+Whenever the user kicks off a download, every planned `DownloadItem` is classified against the index:
+
+| Status              | Meaning                                                                   | Effect on plan                                  |
+|---------------------|---------------------------------------------------------------------------|-------------------------------------------------|
+| `Fresh`             | No matching install on disk                                               | Download normally                               |
+| `AlreadyInstalled`  | Same platform + project + version is already present                      | Drop from the plan; nothing to do               |
+| `UpdateAvailable`   | Same project, different version                                           | Mark `replaceExisting=true`, supersede old file |
+| `NameConflict`      | Same normalized name but different platform / project                     | Replace, but surface to the user                |
+| `FileNameClash`     | Different mod, same target file name                                      | Replace the on-disk file                        |
+
+`ModInstallConflictAnalyzer::toDownloadPlan()` filters out `AlreadyInstalled` items and propagates `replacesFileName` so the downloader knows what to remove first.
+
+## Update Flow (`ModUpdateCheckTask` + `ModUpdateDialog`)
+
+The **Update** toolbar action on the mods page:
+
+1. Builds a `ModUpdateCheckTask` for every index entry that has a `platform + projectId` provenance (`modrinth` / `curseforge`).
+2. The task asynchronously queries each platform's "latest compatible version" endpoint, filtered by the instance's MC version and primary loader.
+3. Whenever the remote `versionId` differs from the recorded one, a ready-to-go `DownloadItem` is produced with `replaceExisting=true` and `replacesFileName` pointing at the old file.
+4. `ModUpdateDialog` shows the user the available updates as a checked tree; they can deselect items they want to keep frozen.
+5. The selected updates are fed straight into `ContentDownloadTask`, which writes the new files and refreshes the sidecars in one pass.
+
+The task only reads the index. The sidecar mutations happen during the subsequent download step, which makes the operation cancellable up to that point.
 
 ## Local Mod Management
 
@@ -235,13 +298,14 @@ Technic Platform support:
 
 ### From Platform Browse Page
 
-1. User opens a mod platform page (CurseForge/Modrinth) from the instance settings
-2. Searches or browses for a mod
-3. Selects a version compatible with their instance
-4. MeshMC creates a `Download` via `NetJob` to fetch the mod file
-5. The mod file is placed in `<instance>/.minecraft/mods/`
-6. `ModFolderModel` detects the new file and updates the listing
-7. `LocalModParseTask` extracts metadata for display
+1. User opens a mod platform page (CurseForge/Modrinth) from the instance settings.
+2. Searches or browses for a mod.
+3. Selects a version compatible with their instance.
+4. `DependencyResolver` walks the remote dependency graph. The model's `ModMetadataIndex` is handed to the resolver via `setInstalledIndex()` so any project already on disk is pre-marked as resolved — no redundant API calls, no duplicate sub-trees.
+5. The resolved set is shown in `DownloadSummaryDialog` along with any cross-platform fallbacks.
+6. `ModInstallConflictAnalyzer` classifies every item against the index and produces the actual download plan.
+7. `ContentDownloadTask` fetches the plan, performs atomic replacement for `UpdateAvailable` / `FileNameClash` items, and writes a fresh sidecar for everything that lands on disk.
+8. `ModFolderModel` detects the new files via `QFileSystemWatcher` and `LocalModParseTask` extracts metadata for display.
 
 ### From Drag and Drop
 

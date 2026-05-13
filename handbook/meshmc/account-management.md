@@ -376,11 +376,42 @@ struct AuthSession {
     QString access_token;       // Minecraft access token
     QString session;            // Legacy session token (deprecated)
     QString user_type;          // "msa"
+    QString client_token;       // Per-launcher client token
+    bool wants_online = true;
+    bool demo = false;
+
+    /* Optional user properties payload, populated by plugins
+     * through MMCO_HOOK_SESSION_FILL. Either a JSON object literal
+     * (e.g. {"textures":["…"]}) or empty. Consumed by
+     * serializeUserProperties() when building the JVM command line.
+     * authlib-injector / Yggdrasil-compatible providers use this
+     * slot to ship signed cape/skin texture URLs. */
+    QString user_properties;
 
     // Used for censor filter
     QMap<QString, QString> sensitiveStrings();
 };
 ```
+
+### Plugin extension points
+
+Two MMCO hooks let plugins drive third-party authentication providers
+without forking the launcher:
+
+| Hook | Layer | Notes |
+|---|---|---|
+| `MMCO_HOOK_AUTH_REQUEST` (`0x0800`) | `AuthRequest` — every outbound auth HTTP call | Rewrite the URL, append headers, or cancel the request before it leaves the launcher. |
+| `MMCO_HOOK_SESSION_FILL` (`0x0801`) | `LaunchController::login()` — right after `MinecraftAccount::fillSession()` | Overwrite any field on `AuthSession` (token, UUID, player name, user_type, …) and append `user_properties`. |
+
+`AuthSession::serializeUserProperties()` passes the
+plugin-provided JSON straight through to the JVM command line when it
+parses as a valid object, and falls back to the empty `{}` default
+otherwise — a malformed payload never breaks a launch.
+
+See the dedicated [Authentication hooks
+reference](plugins/hooks-reference/auth-hooks.md) for field-by-field
+documentation, dispatch wiring, cancellation semantics, and a full
+"build a third-party auth provider" end-to-end example.
 
 ## MSALoginDialog
 

@@ -89,6 +89,16 @@
 
 ---
 
+> **ABI 2 update note.** As of MeshMC 8.x, `MMCOModuleInfo` carries four
+> additional optional fields beyond the eight documented in the field
+> reference below: `code_link`, `icon_set_resource`, `dependencies` +
+> `dependency_count`, and `signing_key_id`. Existing modules built against
+> the 8-field layout continue to work — the `MMCO_DEFINE_MODULE` macro
+> initialises the new fields to safe defaults. See
+> [security/](security/README.md) for the features these fields drive,
+> and [Trailer Format](#trailer-format-and-gpg-signature) at the end of
+> this document for the on-disk signature trailer.
+
 ## Introduction
 
 An `.mmco` file is the binary module format used by the MeshMC Launcher's MMCO
@@ -164,7 +174,8 @@ A shared library qualifies as a valid `.mmco` module if and only if it meets
 2. It exports a symbol named `mmco_module_info` of type `MMCOModuleInfo`.
 3. The `mmco_module_info.magic` field equals `MMCO_MAGIC` (`0x4D4D434F`).
 4. The `mmco_module_info.abi_version` field equals the loader's
-   `MMCO_ABI_VERSION` (currently `1`).
+   `MMCO_ABI_VERSION` (currently `2` for MeshMC 8.x; ABI 1 modules from
+   MeshMC 7.x must be rebuilt against the new SDK).
 5. It exports a symbol named `mmco_init` with the signature
    `int mmco_init(MMCOContext*)`.
 6. It exports a symbol named `mmco_unload` with the signature
@@ -204,7 +215,7 @@ resolves the `mmco_module_info` symbol.
 ```c
 struct MMCOModuleInfo {
     uint32_t    magic;          /* Must be MMCO_MAGIC (0x4D4D434F)  */
-    uint32_t    abi_version;    /* Must match MMCO_ABI_VERSION (1)  */
+    uint32_t    abi_version;    /* Must match MMCO_ABI_VERSION (2)  */
     const char* name;           /* Human-readable module name       */
     const char* version;        /* Module version string            */
     const char* author;         /* Author / maintainer              */
@@ -221,7 +232,7 @@ The following table summarises every field:
 | # | Field | C Type | Size (bytes) | Required | Default |
 |---|---|---|---|---|---|
 | 1 | `magic` | `uint32_t` | 4 | Yes | `0x4D4D434F` |
-| 2 | `abi_version` | `uint32_t` | 4 | Yes | `1` |
+| 2 | `abi_version` | `uint32_t` | 4 | Yes | `2` |
 | 3 | `name` | `const char*` | 8 (64-bit) / 4 (32-bit) | Yes | — |
 | 4 | `version` | `const char*` | 8 / 4 | Yes | — |
 | 5 | `author` | `const char*` | 8 / 4 | Yes | — |
@@ -308,7 +319,7 @@ compiled against. The loader compares this against its own compiled-in
 `MMCO_ABI_VERSION` constant. If they do not match exactly, the module is
 rejected.
 
-**Current value**: `1` (the initial and, as of this writing, only ABI version).
+**Current value**: `2` (MeshMC 8.x; ABI 1 was the initial MeshMC 7.x ABI).
 
 **Purpose**: ABI versioning ensures that a module and the loader agree on the
 layout of `MMCOModuleInfo`, the signatures of `mmco_init` and `mmco_unload`,
@@ -327,7 +338,7 @@ and immediately unloads the library.
 **How to set it**: Use the `MMCO_ABI_VERSION` preprocessor constant:
 
 ```c
-#define MMCO_ABI_VERSION 1
+#define MMCO_ABI_VERSION 2
 ```
 
 If you use the `MMCO_DEFINE_MODULE` macro, this is set automatically.
@@ -521,6 +532,12 @@ bumping the ABI version. For example, a future release might define flags like:
 
 These are **hypothetical** and not currently defined. For now, always set flags
 to `MMCO_FLAG_NONE` (`0`).
+
+Note that the `dependencies`/`icon_set_resource`/`signing_key_id` fields
+discussed under [Trailer Format](#trailer-format-and-gpg-signature) and the
+[security/](security/README.md) section are also new in ABI 2, but they
+are full struct fields (not flag bits) — `MMCO_FLAG_NONE` continues to be
+the only valid value of `flags`.
 
 **Validation rule**: The loader does not currently validate the flags field.
 Unrecognized flags are silently ignored. However, setting non-zero flags in ABI
@@ -2438,9 +2455,10 @@ This is a one-page summary of everything a plugin author needs to remember.
 | Constant | Value | Header |
 |---|---|---|
 | `MMCO_MAGIC` | `0x4D4D434F` | `MMCOFormat.h` / `mmco_sdk.h` |
-| `MMCO_ABI_VERSION` | `1` | `MMCOFormat.h` / `mmco_sdk.h` |
+| `MMCO_ABI_VERSION` | `2` (MeshMC 8.x) | `MMCOFormat.h` / `mmco_sdk.h` |
 | `MMCO_EXTENSION` | `".mmco"` | `MMCOFormat.h` / `mmco_sdk.h` |
 | `MMCO_FLAG_NONE` | `0x00000000` | `MMCOFormat.h` / `mmco_sdk.h` |
+| `MMCO_TRAILER_MAGIC` | `0x53434D4D` (ASCII `"MMCS"`) | `MMCOFormat.h` / `mmco_sdk.h` |
 
 ### Required Symbols
 
@@ -2514,6 +2532,55 @@ dlopen → mmco_module_info → magic → abi_version → mmco_init → mmco_unl
 
 ---
 
-*This document describes the .mmco binary module format as of MMCO ABI version
-1. For the latest version, check the MeshMC Plugin SDK source code or the
-online documentation.*
+*This document describes the .mmco binary module format as of MMCO ABI
+version 2 in MeshMC 8.x. For the latest version, check the MeshMC Plugin
+SDK source code or the online documentation.*
+
+---
+
+## Trailer Format and GPG Signature
+
+`.mmco` files **may** carry a detached OpenPGP signature appended as a
+fixed-layout trailer at the end of the file. The launcher recognises and
+verifies the trailer during the load pipeline; modules without a trailer
+are treated as unsigned (not as errors).
+
+### On-disk layout
+
+```
+┌──────────────────────────────────────────────────────────┐
+│  <original ELF/PE/Mach-O bytes>                          │ ← signed payload
+├──────────────────────────────────────────────────────────┤
+│  <ASCII-armored detached signature, N bytes>             │
+│  uint64_t signature_size  (little-endian, = N)           │
+│  uint32_t trailer_magic   (little-endian, = 0x53434D4D)  │
+└──────────────────────────────────────────────────────────┘
+```
+
+`trailer_magic` is `MMCO_TRAILER_MAGIC` — ASCII `"MMCS"` little-endian.
+The signed payload is byte-identical to the linker's output, so a tool can
+strip the trailer, re-sign, and reattach without rebuilding the module.
+
+### Relation to the dynamic linker
+
+Operating-system loaders (`dlopen`, `LoadLibrary`) parse the ELF / PE /
+Mach-O header from the start of the file and only consume bytes referenced
+by it. Trailing bytes are silently ignored — which is exactly why we can
+append a signature without breaking the module load.
+
+The launcher reads the trailer *before* calling `dlopen()`. If the
+signature check fails the module is still mapped (for metadata display),
+but `meta.disabled` is set so `mmco_init()` is never invoked.
+
+### Authoring and verifying
+
+- Authoring: `scripts/mmco_sign.py` or the
+  `mmco_sign_plugin(<target>)` CMake helper from `cmake/MMCOSign.cmake`.
+- Verifying: `PluginSignature::verifyFile()` in the launcher, or any
+  vanilla `gpg --verify` call after carving the file apart with the
+  shell snippets in [security/signing.md](security/signing.md#inspecting-a-trailer-manually).
+
+The verification result feeds into the license-aware policy described in
+[security/licensing.md](security/licensing.md). The TL;DR: OSS modules may
+ship unsigned; everything else must produce a `Valid` signature against
+the launcher's keyring.

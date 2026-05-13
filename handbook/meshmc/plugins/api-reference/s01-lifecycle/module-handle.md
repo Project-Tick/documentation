@@ -41,7 +41,8 @@ Set by `PluginManager::buildContext()` to `sizeof(MMCOContext)` at the time the 
 
 | ABI Version | Typical `struct_size` | Notes |
 |---|---|---|
-| 1 | Implementation-defined (`sizeof(MMCOContext)`) | Depends on pointer size and padding. ~800–1200 bytes on 64-bit. |
+| 1 | Implementation-defined (`sizeof(MMCOContext)`) | MeshMC 7.x. Depends on pointer size and padding. ~800–1200 bytes on 64-bit. |
+| 2 | Implementation-defined (`sizeof(MMCOContext)`) | MeshMC 8.x. Same shape as ABI 1 today; reserved for future appended function pointers. |
 
 ### Usage in plugins
 
@@ -87,12 +88,12 @@ uint32_t abi_version;
 
 ### Description
 
-The ABI version number of the launcher's plugin interface. Currently always `1` (`MMCO_ABI_VERSION`). This field exists so plugins can hard-reject incompatible context versions rather than silently malfunctioning.
+The ABI version number of the launcher's plugin interface. Currently `2` (`MMCO_ABI_VERSION`) for MeshMC 8.x; was `1` in MeshMC 7.x. This field exists so plugins can hard-reject incompatible context versions rather than silently malfunctioning.
 
 ### Constants
 
 ```cpp
-#define MMCO_ABI_VERSION   1
+#define MMCO_ABI_VERSION   2
 ```
 
 Defined in `mmco_sdk.h`.
@@ -373,7 +374,7 @@ struct MMCOModuleInfo {
 
 ```cpp
 #define MMCO_MAGIC       0x4D4D434F   /* ASCII "MMCO" */
-#define MMCO_ABI_VERSION 1
+#define MMCO_ABI_VERSION 2
 #define MMCO_FLAG_NONE   0x00000000
 ```
 

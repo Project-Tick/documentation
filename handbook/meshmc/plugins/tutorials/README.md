@@ -24,6 +24,8 @@ Each tutorial is self-contained: you can follow it from scratch and end up with 
 |---|---|---|
 | [Hello World](hello-world.md) | A minimal plugin that logs messages and enumerates instances | Module declaration, `mmco_init`, `mmco_unload`, hooks, logging, settings, build system |
 | [BackupSystem Walkthrough](backup-system-walkthrough.md) | A deep analysis of the BackupSystem plugin (a real, shipping plugin) | UI pages, `.ui` files, `BasePage` subclassing, toolbar actions, `MMCZip`, multi-file architecture |
+| [SystemTray Walkthrough](system-tray-walkthrough.md) | A deep analysis of the SystemTray plugin — tray icon, context menu, hide-to-tray | S19 (system tray), S20 (main window), close-event filters, submenus, hard plugin dependencies, dynamic menu rebuilding |
+| [SkinManager Walkthrough](skin-manager-walkthrough.md) | A deep analysis of the SkinManager plugin — replaces the stock Upload Skin dialog with a 3D-preview version | `Application::globalSettingsAboutToOpen`, widget-tree introspection, replacing launcher `QAction` handlers, in-plugin `QOpenGLWidget` (VBO/VAO + bundled shaders), cape pad-mirror dance |
 
 ---
 
@@ -128,6 +130,8 @@ After completing all tutorials, you should be ready to:
 |---|---|---|---|
 | [hello-world.md](hello-world.md) | Hello World — Your First MeshMC Plugin | ~600 | Beginner |
 | [backup-system-walkthrough.md](backup-system-walkthrough.md) | BackupSystem — A Production Plugin Case Study | ~700 | Intermediate |
+| [system-tray-walkthrough.md](system-tray-walkthrough.md) | SystemTray — Tray icon, context menu, hide-to-tray | ~500 | Intermediate |
+| [skin-manager-walkthrough.md](skin-manager-walkthrough.md) | SkinManager — Replace the Upload Skin dialog with a 3D-preview version | ~300 | Advanced |
 
 ---
 

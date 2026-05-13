@@ -28,7 +28,8 @@ access to the full `MeshMC_logic` target in addition to the SDK.
 13. [Multi-config generators](#13-multi-config-generators)
 14. [Debugging in-tree plugins](#14-debugging-in-tree-plugins)
 15. [Complete reference: BackupSystem plugin](#15-complete-reference-backupsystem-plugin)
-16. [Troubleshooting](#16-troubleshooting)
+16. [Signing the built plugin](#16-signing-the-built-plugin)
+17. [Troubleshooting](#17-troubleshooting)
 
 ---
 
@@ -831,7 +832,51 @@ full code walkthrough.
 
 ---
 
-## 16. Troubleshooting
+## 16. Signing the built plugin
+
+In-tree plugins inherit MeshMC's signing pipeline. The
+`cmake/MMCOSign.cmake` helper is already included from
+`plugins/CMakeLists.txt`, so any in-tree plugin can be signed with a
+single line:
+
+```cmake
+# plugins/MyPlugin/CMakeLists.txt
+add_library(MyPlugin MODULE ...)
+set_target_properties(MyPlugin PROPERTIES PREFIX "" SUFFIX ".mmco")
+
+# Optional per-plugin signing — pulls KEY / HOMEDIR from the cache.
+mmco_sign_plugin(MyPlugin)
+```
+
+For release builds, you don't need to touch individual CMakeLists files
+at all — turn on bulk signing globally:
+
+```bash
+cmake -B build \
+    -DMeshMC_PLUGINS=ON \
+    -DMeshMC_PLUGIN_SIGN_ALL=ON \
+    -DMeshMC_PLUGIN_SIGNING_KEY=ABCDEF1234567890 \
+    -DMeshMC_PLUGIN_SIGNING_HOMEDIR=/keys/.gnupg
+cmake --build build
+```
+
+`plugins/CMakeLists.txt` walks `MESHMC_IN_TREE_PLUGIN_TARGETS` and applies
+the same POST_BUILD signing command to every registered plugin. The
+helper is a no-op when no key is configured, so unsigned developer
+builds keep working without changes.
+
+Plugins under an OSS license (the
+[allow-list](../security/licensing.md#the-oss-allow-list)) load without a
+signature regardless. Signing them anyway is still encouraged for release
+artefacts — it lets users verify provenance and shields them from
+upstream tampering. Anything outside the allow-list (proprietary
+plugins, custom EULAs, missing license) **must** carry a trusted
+signature; see [security/signing.md](../security/signing.md) for the
+full trust pipeline.
+
+---
+
+## 17. Troubleshooting
 
 ### CMake configuration fails with "Unknown CMake command add_subdirectory"
 
@@ -862,7 +907,7 @@ add_subdirectory(plugins)               # your plugin goes here
 ### Plugin compiles but segfaults immediately
 
 Check that your `MMCO_DEFINE_MODULE` uses the correct `MMCO_MAGIC`
-(`0x4D4D434F`) and `MMCO_ABI_VERSION` (`1`).  If these do not match, the
+(`0x4D4D434F`) and `MMCO_ABI_VERSION` (`2`).  If these do not match, the
 loader may corrupt memory.  The `MMCO_DEFINE_MODULE` macro handles this for
 you — only use it (never manually construct `mmco_module_info`).
 

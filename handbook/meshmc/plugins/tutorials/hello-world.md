@@ -281,7 +281,7 @@ This macro expands to:
 ```cpp
 extern "C" MMCO_EXPORT MMCOModuleInfo mmco_module_info = {
     MMCO_MAGIC,         // 0x4D4D434F — "MMCO" in ASCII
-    MMCO_ABI_VERSION,   // 1 (current ABI version)
+    MMCO_ABI_VERSION,   // 2 (current ABI version in MeshMC 8.x)
     "Hello World",      // name
     "1.0.0",            // version
     "Project Tick",     // author
@@ -625,7 +625,7 @@ Here is the complete lifecycle of the Hello World plugin:
 3. PluginLoader finds HelloWorld.mmco
 4. PluginLoader calls dlopen("HelloWorld.mmco")
 5. PluginLoader looks up symbol: mmco_module_info
-6. PluginLoader validates magic (0x4D4D434F) and abi_version (1)
+6. PluginLoader validates magic (0x4D4D434F) and abi_version (2)
 7. PluginLoader looks up symbol: mmco_init
 8. PluginManager calls mmco_init(ctx)
    ├── Plugin stores g_ctx = ctx

@@ -87,6 +87,18 @@ this field.
 
 ## `MMCO_HOOK_INSTANCE_PRE_LAUNCH`
 
+> **The names of `PRE_LAUNCH` and `POST_LAUNCH` are a perennial source of
+> confusion.** Despite what you'd guess from the name, `POST_LAUNCH` fires
+> when the game has **exited**, not when it has started. So:
+>
+> | Hook | Game is… |
+> |---|---|
+> | `PRE_LAUNCH` (this hook) | …about to start. Use for "Launching X…" UX. |
+> | `POST_LAUNCH` | …already over. Use for "X has exited" UX. |
+>
+> See the [POST_LAUNCH section](#mmco_hook_instance_post_launch) below for
+> the underlying reason.
+
 ### Summary
 
 | Property | Value |
@@ -96,7 +108,7 @@ this field.
 | **Payload** | `MMCOInstanceInfo*` |
 | **Cancellable** | **Yes** |
 | **Thread** | Main (GUI) thread |
-| **Fires** | Before each instance launch attempt |
+| **Fires** | Before each instance launch attempt (game is about to start) |
 
 ### When it fires
 
@@ -227,6 +239,33 @@ static int on_pre_launch(void* mh, uint32_t hook_id,
 
 ## `MMCO_HOOK_INSTANCE_POST_LAUNCH`
 
+> ## ⚠️ Important — what this hook actually means
+>
+> **`POST_LAUNCH` does not fire when the game starts. It fires when the
+> game has *exited*.**
+>
+> The name is historical and unfortunate.  Internally, the dispatch happens
+> in `LaunchController::onSucceeded()`, which is wired to
+> `LaunchTask::succeeded`.  And `LaunchTask::emitSucceeded()` calls
+> `m_instance->setRunning(false)` *before* it emits the signal:
+>
+> ```cpp
+> // launcher/launch/LaunchTask.cpp
+> void LaunchTask::emitSucceeded()
+> {
+>     m_instance->setRunning(false);   // game already over
+>     Task::emitSucceeded();           // signal fires
+> }
+> ```
+>
+> So by the time `POST_LAUNCH` reaches plugin callbacks, the Minecraft
+> process has terminated and the instance is no longer marked as running.
+>
+> If you want to react to the moment the game **starts**, listen to
+> [`MMCO_HOOK_INSTANCE_PRE_LAUNCH`](#mmco_hook_instance_pre_launch)
+> instead — that hook fires immediately before `LaunchTask::start()`
+> spawns the JVM.
+
 ### Summary
 
 | Property | Value |
@@ -236,125 +275,150 @@ static int on_pre_launch(void* mh, uint32_t hook_id,
 | **Payload** | `MMCOInstanceInfo*` |
 | **Cancellable** | No |
 | **Thread** | Main (GUI) thread |
-| **Fires** | After a successful instance launch |
+| **Fires** | After the Minecraft process has **exited** (game session ended) |
 
 ### When it fires
 
-Dispatched in `LaunchController::onSucceeded()`, which is called when the
-Minecraft process has been launched and the `LaunchTask` reports success.
+Dispatched in `LaunchController::onSucceeded()`, which is wired to the
+`LaunchTask::succeeded` signal.  The `LaunchTask` succeeds when the JVM
+process exits cleanly **and** every post-launch step (post-launch command,
+log harvesting, etc.) finishes.  In other words, this is the "game session
+just ended" hook.
+
+If the launch *fails* (bad Java path, missing libraries, the JVM crashes,
+the user kills the game), the launcher calls `LaunchController::onFailed()`
+instead — which does **not** dispatch any hook in ABI 2.
 
 **Exact dispatch location** — `LaunchController.cpp`:
 
 ```cpp
 void LaunchController::onSucceeded()
 {
-    // Dispatch post-launch hook to plugins
     if (APPLICATION->pluginManager() && m_instance) {
-        QByteArray idUtf8 = m_instance->id().toUtf8();
+        QByteArray idUtf8   = m_instance->id().toUtf8();
         QByteArray nameUtf8 = m_instance->name().toUtf8();
         QByteArray pathUtf8 = m_instance->instanceRoot().toUtf8();
         MMCOInstanceInfo hookInfo{};
-        hookInfo.instance_id = idUtf8.constData();
-        hookInfo.instance_name = nameUtf8.constData();
-        hookInfo.instance_path = pathUtf8.constData();
+        hookInfo.instance_id      = idUtf8.constData();
+        hookInfo.instance_name    = nameUtf8.constData();
+        hookInfo.instance_path    = pathUtf8.constData();
         hookInfo.minecraft_version = nullptr;
         APPLICATION->pluginManager()->dispatchHook(
             MMCO_HOOK_INSTANCE_POST_LAUNCH, &hookInfo);
     }
-
     emitSucceeded();
 }
 ```
 
 At the point this hook fires:
 
-- The Minecraft process **has started** (the JVM is running).
-- The instance is marked as running.
-- The launch was considered successful by the launcher.
-- The launch console window (if enabled) is showing output.
+- The Minecraft process has **terminated**.
+- The instance is **no longer running** (`isRunning()` returns false).
+- Any post-launch command (the user-configured kind, *not* MMCO hooks) has
+  finished.
+- The launch console window (if enabled) may still be displayed for the
+  user to read the log.
 
 ### Return value
 
 The launcher ignores the return value.  Callbacks should return `0`.
 
-### Use cases
+### How to detect "game started" instead
 
-- **Launch counting / analytics** — increment a counter each time an instance
-  launches.
-- **Post-launch actions** — start monitoring the game log, enable overlay
-  features, notify a Discord bot.
-- **Timing** — record the launch timestamp for session duration tracking.
-- **Notification** — inform the user that the game is now running.
+`POST_LAUNCH` is **not** the right hook for "game started" notifications.
+Two options:
 
-### Example — Launch counter
+**Option A — use `PRE_LAUNCH` (recommended for most plugins).**
+
+The `PRE_LAUNCH` hook fires immediately before `LaunchTask::start()`.
+That is the right moment to publish a "Playing X" Discord status, fire a
+"Launching X…" desktop notification, or set up an overlay.
 
 ```cpp
-struct PluginState {
-    int launch_count;
-};
-
-static PluginState g_state = { 0 };
-
-static int on_post_launch(void* mh, uint32_t hook_id,
-                          void* payload, void* ud)
+static int on_pre_launch(void* mh, uint32_t /*hook_id*/,
+                         void* payload, void* /*ud*/)
 {
-    auto* state = static_cast<PluginState*>(ud);
     auto* info = static_cast<MMCOInstanceInfo*>(payload);
     if (!info) return 0;
-
-    state->launch_count++;
-
-    char buf[256];
-    snprintf(buf, sizeof(buf),
-             "Instance '%s' launched (total launches: %d)",
-             info->instance_name, state->launch_count);
-    g_ctx->log_info(g_ctx->module_handle, buf);
-
-    return 0;
-}
-
-MMCO_EXPORT int mmco_init(MMCOContext* ctx)
-{
-    g_ctx = ctx;
-    ctx->hook_register(ctx->module_handle,
-                       MMCO_HOOK_INSTANCE_POST_LAUNCH,
-                       on_post_launch, &g_state);
+    /* The game is about to start — show "Launching X…" UI */
     return 0;
 }
 ```
 
-### Example — Record launch timestamp
+**Option B — connect to `BaseInstance::runningStatusChanged(bool)` directly.**
+
+For plugins that need to know *exactly* when the JVM process becomes
+running (not just when the launch task starts), the BaseInstance Qt
+signal `runningStatusChanged(bool)` fires with `true` when the process
+spawns and with `false` when it exits.  Plugins can use
+`APPLICATION->instances()->getInstanceById()` to obtain the
+`InstancePtr`, then `QObject::connect()` to its signal directly.  See
+the [DiscordRPC reference plugin](../../../../../meshmc/plugins/DiscordRPC/)
+for a complete example.
+
+### Use cases
+
+- **Session bookkeeping** — record total playtime, save state when the
+  user finishes a session.
+- **Status reset** — clear "Playing X" Discord presence and revert to
+  "In launcher".
+- **Post-game notifications** — pop a desktop notification when the
+  game closes.
+- **Cleanup** — flush logs, sync save backups, restore environment
+  state that was changed during PRE_LAUNCH.
+
+### Example — Reset Discord presence on game exit
 
 ```cpp
-#include <ctime>
-#include <map>
-#include <string>
-
-static std::map<std::string, time_t> g_launch_times;
-
-static int on_post_launch(void* mh, uint32_t hook_id,
-                          void* payload, void* ud)
+static int on_post_launch(void* /*mh*/, uint32_t /*hook_id*/,
+                          void* payload, void* /*ud*/)
 {
     auto* info = static_cast<MMCOInstanceInfo*>(payload);
-    if (!info) return 0;
+    /* "Game has exited" — return to the idle presence */
+    if (info && info->instance_name) {
+        MMCO_LOG(g_ctx,
+                 QStringLiteral("Session ended for %1")
+                     .arg(QString::fromUtf8(info->instance_name))
+                     .toUtf8().constData());
+    }
+    publish_idle_presence();
+    return 0;
+}
+```
 
-    g_launch_times[info->instance_id] = time(nullptr);
+### Example — End-of-session notification
 
-    MMCO_LOG(g_ctx,
-        (std::string("Started tracking session for: ")
-         + info->instance_name).c_str());
+```cpp
+static int on_post_launch(void* /*mh*/, uint32_t /*hook_id*/,
+                          void* payload, void* /*ud*/)
+{
+    auto* info = static_cast<MMCOInstanceInfo*>(payload);
+    if (!info || !info->instance_name) return 0;
+
+    g_ctx->tray_show_message(
+        g_ctx->module_handle, /*tray_handle=*/nullptr,
+        "MeshMC instance stopped",
+        QStringLiteral("%1 has exited.")
+            .arg(QString::fromUtf8(info->instance_name))
+            .toUtf8().constData(),
+        /*Info=*/1, 5000);
     return 0;
 }
 ```
 
 ### Notes
 
-- `POST_LAUNCH` only fires for **successful** launches.  If the launch fails
-  (bad Java path, missing libraries, etc.), this hook does **not** fire.
-  The launcher calls `onFailed()` instead, which does not dispatch any hook.
-- The `minecraft_version` field is `nullptr` in the current implementation.
-- This hook fires on the main thread.  If you need to start long-running
-  monitoring, spawn a worker thread and return immediately.
+- `POST_LAUNCH` only fires for **successful** game sessions (the launch
+  completed and the game exited normally).  Failed launches (`onFailed()`
+  path) do **not** dispatch this hook in ABI 2.
+- The `minecraft_version` field is `nullptr` in the payload — the dispatch
+  site explicitly sets it to `nullptr` in `LaunchController.cpp`.  If you
+  need the MC version, query it from the instance via
+  `instance_get_mc_version()` or, in plugins with access to
+  `MinecraftInstance`, via `getPackProfile()->getComponentVersion("net.minecraft")`.
+- This hook fires on the main thread.  If you need to do long-running work
+  (e.g. compress a save folder for backup), spawn a worker thread and
+  return immediately.
 
 ---
 

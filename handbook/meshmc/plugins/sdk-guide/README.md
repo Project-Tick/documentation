@@ -122,10 +122,39 @@ The SDK header defines several macros that simplify plugin code:
 | `MMCO_DBG(ctx, msg)` | `ctx->log_debug(ctx->module_handle, msg)` |
 | `MMCO_MH` | `ctx->module_handle` (shorthand for API calls) |
 | `MMCO_MAGIC` | `0x4D4D434F` |
-| `MMCO_ABI_VERSION` | `1` |
+| `MMCO_ABI_VERSION` | `2` |
 | `MMCO_FLAG_NONE` | `0x00000000` |
 | `MMCO_EXTENSION` | `".mmco"` |
+| `MMCO_TRAILER_MAGIC` | `0x53434D4D` (`"MMCS"`) — see [trailer format](../security/signing.md#trailer-binary-layout) |
 | `MMCO_EXPORT` | Platform-specific symbol-visibility attribute |
+
+`MMCO_DEFINE_MODULE` accepts **5, 6, or 7 positional arguments** — the
+6th is an optional `code_link` URL and the 7th an optional
+`icon_set_resource` name. Modules that want to declare dependencies or a
+signing-key id call `MMCO_DEFINE_MODULE_EX(...)` instead. See
+[security/dependencies.md](../security/dependencies.md#declaring-a-dependency)
+and [security/icon-sets.md](../security/icon-sets.md#declaring-the-icon-set-name)
+for full examples.
+
+### 2.4 Security and Trust Pipeline
+
+Beyond the API surface, the SDK and launcher cooperate on four trust
+features. None of them require code changes in existing plugins — the
+defaults keep ABI 1-style plugins working — but documenting them up
+front avoids surprises when your release fails to load on a user's
+machine.
+
+| Feature | Where it lives | Reference |
+|---|---|---|
+| GPG signature trailer on the `.mmco` file | `MMCOFormat.h`, `PluginSignature.{h,cpp}` | [security/signing.md](../security/signing.md) |
+| OSS license allow-list (drives "is signature mandatory?") | `PluginSignature::isOpenSourceLicense()` | [security/licensing.md](../security/licensing.md) |
+| Plugin dependency tree + topological load order | `PluginDependencyResolver.{h,cpp}` | [security/dependencies.md](../security/dependencies.md) |
+| Runtime enable/disable via the plugins dialog | `PluginManager::setModuleDisabled()` | [security/disabling.md](../security/disabling.md) |
+| Per-plugin icon set (`ui_plugin_icon` API) | `PluginManager::api_ui_plugin_icon()` | [security/icon-sets.md](../security/icon-sets.md) |
+
+The signing pipeline ships with two helpers — `scripts/mmco_sign.py`
+(stand-alone CLI) and `cmake/MMCOSign.cmake` (build-time POST_BUILD
+helper) — covered in the in-tree and out-of-tree setup guides.
 
 ---
 
