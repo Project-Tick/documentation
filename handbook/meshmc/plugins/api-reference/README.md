@@ -2,9 +2,18 @@
 
 > Complete reference for every function pointer in the `MMCOContext` struct.
 
-The MeshMC Plugin API is organized into **20 sections**, each covering a
+The MeshMC Plugin API is organized into **27 sections**, each covering a
 distinct area of launcher functionality. Every API function is accessed
 through the `MMCOContext*` pointer passed to `mmco_init()`.
+
+Sections **S01..S20** ship with MMCO ABI 2. Sections **S21..S27** are
+additive surfaces introduced in MMCO ABI 3 to replace the legacy
+`APPLICATION->…` reach-ins that closed the loop between plugins and the
+launcher binary. A host built against ABI 3 still loads ABI 2 plugins
+(forward compat); a plugin built against ABI 3 will not load on a host
+older than ABI 3 (the new function pointers would point at freed
+memory). See the [ABI 3 migration guide](../sdk-guide/abi-3-migration.md)
+for the canonical replacement patterns.
 
 ## How to Read This Reference
 
@@ -45,6 +54,13 @@ Each section page documents:
 | S18 | [Plugin Icon Set](s18-plugin-icons/) | `s18-plugin-icons/` | `ui_plugin_icon()` — resolves a logical icon name to a Qt resource path from the module's bundled `.qrc` |
 | S19 | [System Tray](s19-system-tray/) | `s19-system-tray/` | `tray_create()`, `tray_destroy()`, `tray_is_available()`, `tray_set_icon()`, `tray_set_tooltip()`, `tray_set_visible()`, `tray_show_message()`, `tray_set_menu()`, `tray_set_activation_cb()`, `tray_menu_create()`, `tray_menu_destroy()`, `tray_menu_clear()`, `tray_menu_add_separator()`, `tray_menu_add_action()`, `tray_menu_add_submenu()`, `tray_menu_action_set_enabled()`, `tray_menu_action_set_text()` |
 | S20 | [Main Window](s20-main-window/) | `s20-main-window/` | `main_window_install_close_filter()`, `main_window_show()`, `main_window_hide()`, `main_window_is_visible()` |
+| S21 | [Application Settings — write side (ABI 3+)](s21-app-settings-write/) | `s21-app-settings-write/` | `app_setting_set()`, `app_setting_register()`, `app_setting_contains()` |
+| S22 | [Themed Icon Resolution (ABI 3+)](s22-themed-icon/) | `s22-themed-icon/` | `ui_themed_icon()` |
+| S23 | [Instance Running-State Signal (ABI 3+)](s23-instance-running/) | `s23-instance-running/` | `instance_running_register()`, `instance_running_unregister()` |
+| S24 | [Per-Instance Settings (ABI 3+)](s24-instance-settings/) | `s24-instance-settings/` | `instance_setting_get()`, `instance_setting_set()`, `instance_setting_register()`, `instance_setting_register_override()`, `instance_setting_reset()`, `instance_setting_contains()` |
+| S25 | [Account / Skin / Cape (ABI 3+)](s25-account-skin/) | `s25-account-skin/` | `account_get_id_by_index()`, `account_is_msa_by_id()`, `account_get_access_token()`, `account_get_current_cape_id()`, `account_get_skin_variant()`, `account_get_skin_blob()`, `account_cape_count()`, `account_cape_get_id()`, `account_cape_get_alias()`, `account_cape_get_blob()`, `account_set_skin_variant()`, `account_set_current_cape()`, `account_set_skin_blob()` |
+| S26 | [Synchronous Task Helpers (ABI 3+)](s26-task-helpers/) | `s26-task-helpers/` | `account_skin_upload()`, `account_skin_reset()`, `account_cape_set()` |
+| S27 | [Icon List Enumeration (ABI 3+)](s27-icon-list/) | `s27-icon-list/` | `icon_list_count()`, `icon_list_get_key()`, `icon_list_get_name()`, `icon_list_get_file_path()`, `icon_list_save_png()` |
 
 ## Related Documentation
 

@@ -26,6 +26,10 @@ Each tutorial is self-contained: you can follow it from scratch and end up with 
 | [BackupSystem Walkthrough](backup-system-walkthrough.md) | A deep analysis of the BackupSystem plugin (a real, shipping plugin) | UI pages, `.ui` files, `BasePage` subclassing, toolbar actions, `MMCZip`, multi-file architecture |
 | [SystemTray Walkthrough](system-tray-walkthrough.md) | A deep analysis of the SystemTray plugin — tray icon, context menu, hide-to-tray | S19 (system tray), S20 (main window), close-event filters, submenus, hard plugin dependencies, dynamic menu rebuilding |
 | [SkinManager Walkthrough](skin-manager-walkthrough.md) | A deep analysis of the SkinManager plugin — replaces the stock Upload Skin dialog with a 3D-preview version | `Application::globalSettingsAboutToOpen`, widget-tree introspection, replacing launcher `QAction` handlers, in-plugin `QOpenGLWidget` (VBO/VAO + bundled shaders), cape pad-mirror dance |
+| [GitVersioning Walkthrough](git-versioning-walkthrough.md) | Track instance changes as Git commits — snapshot, restore, tag, drop. | External-tool delegation via `QProcess`, per-instance BasePage, PRE_LAUNCH auto-actions, isolated `git` invocation (`GIT_CONFIG_GLOBAL=/dev/null`) |
+| [PackPortal Walkthrough](pack-portal-walkthrough.md) | Round-trip pack import/export for CurseForge, Modrinth `.mrpack`, and MultiMC zips. | Format adapters with a shared in-memory representation, hash computation, archive sniffing, synchronous import with progress feedback |
+| [ErrorOracle Walkthrough](error-oracle-walkthrough.md) | LLM-free crash analyser with a learning feedback loop. | JSON rule packs, per-instance score persistence, crash fingerprinting (SHA-1 of stack frames), user-driven rule promotion |
+| [OfflineWiki Walkthrough](offline-wiki-walkthrough.md) | Local-first wiki browser supporting Markdown directories and Kiwix ZIM bundles. | Pluggable bundle backends, `QTextBrowser` rendering, ZIM file header parsing, in-memory search index |
 
 ---
 
@@ -132,6 +136,10 @@ After completing all tutorials, you should be ready to:
 | [backup-system-walkthrough.md](backup-system-walkthrough.md) | BackupSystem — A Production Plugin Case Study | ~700 | Intermediate |
 | [system-tray-walkthrough.md](system-tray-walkthrough.md) | SystemTray — Tray icon, context menu, hide-to-tray | ~500 | Intermediate |
 | [skin-manager-walkthrough.md](skin-manager-walkthrough.md) | SkinManager — Replace the Upload Skin dialog with a 3D-preview version | ~300 | Advanced |
+| [git-versioning-walkthrough.md](git-versioning-walkthrough.md) | GitVersioning — Version-control every instance | ~250 | Intermediate |
+| [pack-portal-walkthrough.md](pack-portal-walkthrough.md) | PackPortal — Import/export CurseForge / mrpack / MultiMC | ~240 | Advanced |
+| [error-oracle-walkthrough.md](error-oracle-walkthrough.md) | ErrorOracle — LLM-free crash analyser | ~220 | Intermediate |
+| [offline-wiki-walkthrough.md](offline-wiki-walkthrough.md) | OfflineWiki — Local Markdown + ZIM viewer | ~190 | Intermediate |
 
 ---
 

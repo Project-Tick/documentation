@@ -6,7 +6,7 @@ library** (no compiled artefacts of its own) plus a set of CMake package
 configuration files that let both *in-tree* and *out-of-tree* plugin projects
 consume the SDK with a single `target_link_libraries` call.
 
-This guide is split into four pages:
+This guide is split into five pages:
 
 | Page | Description |
 |------|-------------|
@@ -14,6 +14,7 @@ This guide is split into four pages:
 | [in-tree-setup.md](in-tree-setup.md) | Creating plugins inside the MeshMC source tree |
 | [out-of-tree-setup.md](out-of-tree-setup.md) | Creating standalone plugins against an installed SDK |
 | [cmake-config.md](cmake-config.md) | `MeshMC_SDK` CMake package internals |
+| [abi-3-migration.md](abi-3-migration.md) | Migrating an ABI 2 plugin to ABI 3 — canonical replacement patterns for `APPLICATION->…` and `Application::*` reach-ins |
 
 ---
 
@@ -45,11 +46,19 @@ a minimal Qt6 find.
 | `PluginHooks.h` | `launcher/plugin/PluginHooks.h` | Defines the `MMCOHookId` enum and payload structs (`MMCOInstanceInfo`, `MMCOSettingChange`, `MMCOContentEvent`, `MMCONetworkEvent`, `MMCOMenuEvent`, `MMCOInstancePagesEvent`). |
 | `MMCOFormat.h` | `launcher/plugin/MMCOFormat.h` | Defines `MMCOModuleInfo`, the `MMCO_MAGIC` constant (`0x4D4D434F`), `MMCO_ABI_VERSION`, `MMCO_FLAG_NONE`, and the `MMCO_EXPORT` visibility macro. |
 
-### 2.2 Transitive MeshMC Headers (33+)
+### 2.2 Transitive MeshMC Headers — *removed in ABI 3*
 
-The SDK's `target_include_directories` expose the following headers so that
-types used inside `mmco_sdk.h` resolve correctly.  **Plugin authors should
-never include these directly** — they are all pulled in through `mmco_sdk.h`.
+> **MMCO ABI 3 dropped every launcher header from `mmco_sdk.h`.**  Plugin
+> source files now see only Qt + the `MMCOContext` C ABI.  Reach into
+> launcher state exclusively through `ctx->…` function pointers — see
+> the [ABI 3 migration guide](abi-3-migration.md) for the canonical
+> replacement patterns and [API Reference S21..S27](../api-reference/)
+> for the new surfaces.
+
+The list below is preserved for historical reference (and for plugins
+still on ABI 2).  Future revisions will likely shrink the SDK
+`target_include_directories` further as the install layout catches up
+with the C ABI promise.
 
 **Launcher root headers:**
 
@@ -122,7 +131,7 @@ The SDK header defines several macros that simplify plugin code:
 | `MMCO_DBG(ctx, msg)` | `ctx->log_debug(ctx->module_handle, msg)` |
 | `MMCO_MH` | `ctx->module_handle` (shorthand for API calls) |
 | `MMCO_MAGIC` | `0x4D4D434F` |
-| `MMCO_ABI_VERSION` | `2` |
+| `MMCO_ABI_VERSION` | `3` |
 | `MMCO_FLAG_NONE` | `0x00000000` |
 | `MMCO_EXTENSION` | `".mmco"` |
 | `MMCO_TRAILER_MAGIC` | `0x53434D4D` (`"MMCS"`) — see [trailer format](../security/signing.md#trailer-binary-layout) |
@@ -329,11 +338,16 @@ text.
 |--------|---------|-------------|
 | **Source location** | `meshmc/plugins/<Name>/` | Anywhere on disk |
 | **Build integration** | Built as part of the MeshMC CMake project | Standalone CMake project |
-| **Linking** | Links `MeshMC_logic` (full launcher symbols) + `MeshMC::SDK` | Links `MeshMC::SDK` only (headers + Qt) |
-| **Access level** | Can use internal MeshMC types beyond the SDK surface | Restricted to the public SDK API |
+| **Linking** | Links `MeshMC::SDK` only (headers + Qt) — same as out-of-tree as of ABI 3 | Links `MeshMC::SDK` only (headers + Qt) |
+| **Access level** | Restricted to the public C ABI on `MMCOContext` (same as out-of-tree as of ABI 3) | Restricted to the public C ABI on `MMCOContext` |
 | **Distribution** | Ships with MeshMC itself | Distributed independently as a `.mmco` file |
 | **Best for** | Core / first-party plugins maintained in the MeshMC repo | Third-party / community plugins |
 | **License requirement** | Must follow MeshMC's GPL-3.0 | MMCO Module Exception applies — any license |
+
+> ABI 3 closed the loop: an in-tree plugin no longer enjoys "privileged"
+> access to launcher internals.  Both build modes consume the **same**
+> public C ABI; the only remaining differences are where the source
+> lives and how the artefact is packaged.
 
 If you are a MeshMC contributor adding a feature that should ship with every
 build, use **in-tree**.  If you are a third-party developer creating an

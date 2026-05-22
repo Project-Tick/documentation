@@ -1,6 +1,6 @@
 # UI Hooks
 
-> `MMCO_HOOK_UI_MAIN_READY` · `MMCO_HOOK_UI_INSTANCE_PAGES` · `MMCO_HOOK_UI_CONTEXT_MENU`
+> `MMCO_HOOK_UI_MAIN_READY` · `MMCO_HOOK_UI_INSTANCE_PAGES` · `MMCO_HOOK_UI_CONTEXT_MENU` · `MMCO_HOOK_UI_GLOBAL_SETTINGS_PAGES` · `MMCO_HOOK_GLOBAL_SETTINGS_ABOUT_TO_OPEN` *(ABI 3+)* · `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_CREATED` *(ABI 3+)* · `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_LOADED` *(ABI 3+)* · `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_APPLYING` *(ABI 3+)*
 
 UI hooks let plugins extend the MeshMC graphical interface — adding custom pages
 to instance dialogs, injecting items into context menus, and performing
@@ -792,6 +792,163 @@ MMCO_EXPORT void mmco_unload()
 
 ---
 
+## `MMCO_HOOK_GLOBAL_SETTINGS_ABOUT_TO_OPEN` *(ABI 3+)*
+
+### Summary
+
+| Property | Value |
+|---|---|
+| **Constant** | `MMCO_HOOK_GLOBAL_SETTINGS_ABOUT_TO_OPEN` |
+| **Hex value** | `0x0604` |
+| **Payload** | `nullptr` |
+| **Cancellable** | No |
+| **Thread** | Main (GUI) thread |
+| **Available** | MMCO ABI 3 and later |
+
+### When it fires
+
+Just before the launcher's global settings dialog is built.  The hook
+is the C ABI replacement for the legacy direct connection to the
+`Application::globalSettingsAboutToOpen` Qt signal.  Plugins that
+inject extra widgets into one of the dialog's tabs (NVIDIAPrime,
+LinuxPerf, GitVersioning, BackupSystem, SystemTray) hook here and
+schedule a deferred `QTimer::singleShot(0, …)` to do the actual
+widget walk on the next event-loop turn, so the dialog's own
+`setupUi` has already run by then.
+
+### Example
+
+```cpp
+static int on_global_settings_about_to_open(void*, uint32_t, void*, void*)
+{
+    g_checkbox = nullptr;
+    QTimer::singleShot(0, qApp, injectCheckboxIntoMeshMCPage);
+    return 0;
+}
+
+ctx->hook_register(ctx->module_handle,
+                   MMCO_HOOK_GLOBAL_SETTINGS_ABOUT_TO_OPEN,
+                   on_global_settings_about_to_open, nullptr);
+```
+
+---
+
+## `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_CREATED` *(ABI 3+)*
+
+### Summary
+
+| Property | Value |
+|---|---|
+| **Constant** | `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_CREATED` |
+| **Hex value** | `0x0605` |
+| **Payload** | `MMCOInstanceSettingsPageEvent*` |
+| **Cancellable** | No |
+| **Thread** | Main (GUI) thread |
+| **Available** | MMCO ABI 3 and later |
+
+### When it fires
+
+From `InstanceSettingsPage`'s constructor right after its UI is
+assembled.  Replaces the legacy direct connection to the
+`Application::instanceSettingsPageCreated` signal.  Plugins that
+inject extra widgets into the launcher's built-in per-instance
+settings page (LinuxPerf is the canonical case) hook here.
+
+### Payload — `MMCOInstanceSettingsPageEvent`
+
+```c
+struct MMCOInstanceSettingsPageEvent {
+    const char* instance_id;     /* UTF-8 instance id */
+    void*       page_handle;     /* opaque QWidget* — the page itself */
+    void*       instance_handle; /* opaque BaseInstance* */
+};
+```
+
+`page_handle` is a `QWidget*` — plugins may `qobject_cast<QWidget*>`
+it (a pure Qt operation, allowed) but MUST NOT cast it to
+`InstanceSettingsPage*` (that would require a launcher header).
+
+### Example
+
+```cpp
+static int on_instance_settings_page_created(void*, uint32_t, void* payload, void*)
+{
+    auto* evt = static_cast<MMCOInstanceSettingsPageEvent*>(payload);
+    if (!evt || !evt->page_handle || !evt->instance_id)
+        return 0;
+    injectCheckboxesIntoPage(static_cast<QWidget*>(evt->page_handle),
+                             evt->instance_id);
+    return 0;
+}
+```
+
+---
+
+## `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_LOADED` *(ABI 3+)*
+
+### Summary
+
+| Property | Value |
+|---|---|
+| **Constant** | `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_LOADED` |
+| **Hex value** | `0x0606` |
+| **Payload** | `MMCOInstanceSettingsPageEvent*` (same struct as `0x0605`) |
+| **Cancellable** | No |
+| **Thread** | Main (GUI) thread |
+| **Available** | MMCO ABI 3 and later |
+
+### When it fires
+
+From `InstanceSettingsPage::settingsLoaded()` — after the page has
+finished pulling its values from the per-instance `SettingsObject`.
+Plugins that mirror values from S24 (per-instance settings) into
+their own widgets hook here to refresh those widgets when the dialog
+opens.
+
+`page_handle` matches the one delivered by `0x0605` so plugins can
+key their per-page widget bag on the same pointer.
+
+---
+
+## `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_APPLYING` *(ABI 3+)*
+
+### Summary
+
+| Property | Value |
+|---|---|
+| **Constant** | `MMCO_HOOK_INSTANCE_SETTINGS_PAGE_APPLYING` |
+| **Hex value** | `0x0607` |
+| **Payload** | `MMCOInstanceSettingsPageEvent*` (same struct as `0x0605`) |
+| **Cancellable** | No |
+| **Thread** | Main (GUI) thread |
+| **Available** | MMCO ABI 3 and later |
+
+### When it fires
+
+From `InstanceSettingsPage::settingsAboutToApply()` — right before the
+page commits its values back to the per-instance `SettingsObject`.
+Plugins that own custom widgets on the page hook here to push the
+user's choice back into the instance via S24's
+`instance_setting_set` / `_reset` family.
+
+### LinuxPerf wiring
+
+The canonical lifecycle for a plugin that owns a per-instance widget
+group:
+
+1. **`INSTANCE_SETTINGS_PAGE_CREATED` (0x0605)** — build the group
+   box, store the widget pointers in a `QHash<QWidget*, Bag*>` keyed
+   on `page_handle`.
+2. **`INSTANCE_SETTINGS_PAGE_LOADED` (0x0606)** — read S24 settings
+   for the instance, push values into the widgets.
+3. *(user edits widgets, clicks OK)*
+4. **`INSTANCE_SETTINGS_PAGE_APPLYING` (0x0607)** — read widget
+   state, push values via S24's `instance_setting_set`.
+5. **Page destroyed** — `QObject::connect(page, &QObject::destroyed,
+   …)` lambda frees the bag.
+
+---
+
 ## See also
 
 - [Application hooks](app-hooks.md) — `APP_INITIALIZED`, `APP_SHUTDOWN`, `SETTINGS_CHANGED`
@@ -799,3 +956,4 @@ MMCO_EXPORT void mmco_unload()
 - [Hooks Reference overview](README.md) — dispatch model, registration API recap, common patterns
 - [API Reference § UI](../api-reference/s07-ui/) — `ui_add_menu_item()`, `ui_register_instance_action()`, `ui_add_page_builder()` internals
 - [BackupSystem Case Study](../backup-system-case-study.md) — complete `UI_INSTANCE_PAGES` usage in production
+- [ABI 3 Migration Guide](../sdk-guide/abi-3-migration.md) — canonical replacement patterns for the legacy `Application::*` signals

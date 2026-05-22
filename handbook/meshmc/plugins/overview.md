@@ -354,6 +354,10 @@ Each API layer and section has its own detailed documentation page:
 | [Case Study: BackupSystem](case-study-backup-system.md) | Complete walkthrough of an in-tree plugin |
 | [Case Study: SystemTray](tutorials/system-tray-walkthrough.md) | Tray icon + hide-to-tray walkthrough using S19 / S20 |
 | [Case Study: SkinManager](tutorials/skin-manager-walkthrough.md) | Real-time 3D skin preview + skin/cape upload built on `MMCO_HOOK_UI_GLOBAL_SETTINGS_PAGES` and the page-builder API |
+| [Case Study: GitVersioning](tutorials/git-versioning-walkthrough.md) | Per-instance Git history — snapshot / restore / tag / drop with `QProcess`-driven `git` |
+| [Case Study: PackPortal](tutorials/pack-portal-walkthrough.md) | Import/export adapters for Modrinth `.mrpack`, CurseForge zip, and MultiMC raw zip with a shared `PackFile` schema |
+| [Case Study: ErrorOracle](tutorials/error-oracle-walkthrough.md) | Rule-pack-driven crash analyser with a per-instance learning score and fingerprint promotion |
+| [Case Study: OfflineWiki](tutorials/offline-wiki-walkthrough.md) | Local-first wiki viewer for Markdown bundles + Kiwix ZIM files |
 
 ---
 
